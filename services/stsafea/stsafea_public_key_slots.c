@@ -150,7 +150,7 @@ stse_return_code_t stsafea_query_generic_public_key_slot_value(
     PLAT_UI8 rsp_header;
     PLAT_UI8 presence_flag;
     stsafea_generic_public_key_configuration_flags_t configuration_flags;
-    PLAT_UI8 p_curve_id[stse_ecc_info_table[key_type].curve_id_total_length];
+    PLAT_UI8 p_curve_id[STSE_ECC_CURVE_ID_TOTAL_LENGTH_MAX_SIZE];
 
     PLAT_UI8 point_representation_id = STSE_NIST_BRAINPOOL_POINT_REPRESENTATION_ID;
     stse_frame_element_allocate(e_point_representation_id, 1, &point_representation_id);

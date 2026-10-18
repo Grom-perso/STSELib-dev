@@ -54,6 +54,8 @@ stse_return_code_t stsafea_get_command_authorization_records_count(stse_handle_t
                                       stsafea_cmd_timings[p_stse->device_type][cmd_header]);
 }
 
+#define STSAFEA_MAX_TOTAL_CMD_COUNT (STSAFEA_MAX_CMD_COUNT + STSAFEA_MAX_EXT_CMD_COUNT)
+
 stse_return_code_t stsafea_get_command_ac_table(stse_handle_t *p_stse,
                                                PLAT_UI8 total_command_count,
                                                stse_cmd_authorization_cr_t *p_change_rights,
@@ -62,12 +64,16 @@ stse_return_code_t stsafea_get_command_ac_table(stse_handle_t *p_stse,
     PLAT_UI8 cmd_header = STSAFEA_CMD_QUERY;
     PLAT_UI8 tag = STSAFEA_SUBJECT_TAG_COMMAND_AUTHORIZATION_CONFIG;
     PLAT_UI8 rsp_header = 0;
-    PLAT_UI8 raw_data[total_command_count * sizeof(stse_cmd_authorization_record_t)];
+    PLAT_UI8 raw_data[STSAFEA_MAX_TOTAL_CMD_COUNT * sizeof(stse_cmd_authorization_record_t)];
     PLAT_UI8 record_index = 0;
     PLAT_UI8 record_array_pos = 0;
 
     if (p_stse == NULL) {
         return STSE_SERVICE_HANDLER_NOT_INITIALISED;
+    }
+
+    if (total_command_count > STSAFEA_MAX_TOTAL_CMD_COUNT || p_record_table == NULL || p_change_rights == NULL) {
+        return STSE_SERVICE_INVALID_PARAMETER;
     }
 
     /*- Create CMD frame and populate elements */
@@ -127,7 +133,11 @@ stse_return_code_t stsafea_perso_info_update(stse_handle_t *p_stse) {
         return ret;
     }
 
-    stse_cmd_authorization_record_t record_table[total_command_count];
+    if (total_command_count > STSAFEA_MAX_TOTAL_CMD_COUNT) {
+        return STSE_SERVICE_INVALID_PARAMETER;
+    }
+
+    stse_cmd_authorization_record_t record_table[STSAFEA_MAX_TOTAL_CMD_COUNT];
 
     ret = stsafea_get_command_ac_table(p_stse,
                                        total_command_count,

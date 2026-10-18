@@ -61,13 +61,20 @@ static stse_return_code_t stse_start_volatile_kek_session(
     PLAT_UI16 priv_key_size = stse_ecc_info_table[ecc_key_type].private_key_size;
     PLAT_UI16 shared_secret_size = stse_ecc_info_table[ecc_key_type].shared_secret_size;
 
-    PLAT_UI8 host_ecdhe_public_key[pub_key_size];
-    PLAT_UI8 host_ecdhe_private_key[priv_key_size];
-    PLAT_UI8 stsafe_ecdhe_public_key[pub_key_size];
-    PLAT_UI8 shared_secret[2 * shared_secret_size];
+    if (pub_key_size > STSE_ECC_MAX_PUB_KEY_RAW_LEN ||
+        priv_key_size > STSE_ECC_MAX_COORD_LEN ||
+        (2U * shared_secret_size) > STSE_ECC_MAX_PUB_KEY_RAW_LEN ||
+        (2U * pub_key_size) > STSE_ECC_MAX_TBS_LEN) {
+        return STSE_API_INVALID_PARAMETER;
+    }
+
+    PLAT_UI8 host_ecdhe_public_key[STSE_ECC_MAX_PUB_KEY_RAW_LEN];
+    PLAT_UI8 host_ecdhe_private_key[STSE_ECC_MAX_COORD_LEN];
+    PLAT_UI8 stsafe_ecdhe_public_key[STSE_ECC_MAX_PUB_KEY_RAW_LEN];
+    PLAT_UI8 shared_secret[STSE_ECC_MAX_PUB_KEY_RAW_LEN];
 
     PLAT_UI16 hkdf_info_size = 2 * pub_key_size;
-    PLAT_UI8 p_hkdf_info[hkdf_info_size];
+    PLAT_UI8 p_hkdf_info[STSE_ECC_MAX_TBS_LEN];
     PLAT_UI8 p_hkdf_salt[STSAFEA_KEK_HKDF_SALT_SIZE] = STSAFEA_KEK_HKDF_SALT;
 
     /* - Generate local host ECDHE key pair */
@@ -204,14 +211,23 @@ static stse_return_code_t stse_start_volatile_kek_session_authenticated(
 #endif /* STSE_CONF_ECC_CURVE_25519 */
     PLAT_UI16 tbs_length = stse_ecc_info_table[ecc_key_type].curve_id_total_length + 2 * pub_key_size_stsafe_format;
 
+    if (pub_key_size > STSE_ECC_MAX_PUB_KEY_RAW_LEN ||
+        ecdhe_priv_key_size > STSE_ECC_MAX_COORD_LEN ||
+        (2U * shared_secret_size) > STSE_ECC_MAX_PUB_KEY_RAW_LEN ||
+        signature_size > STSE_ECC_MAX_SIGNATURE_RAW_LEN ||
+        (2U * pub_key_size_stsafe_format) > STSE_ECC_MAX_TBS_LEN ||
+        tbs_length > STSE_ECC_MAX_TBS_LEN) {
+        return STSE_API_INVALID_PARAMETER;
+    }
+
     PLAT_UI8 p_hkdf_salt[STSAFEA_KEK_HKDF_SALT_SIZE] = STSAFEA_KEK_HKDF_SALT;
-    PLAT_UI8 host_ecdhe_public_key[pub_key_size];
-    PLAT_UI8 host_ecdhe_private_key[ecdhe_priv_key_size];
-    PLAT_UI8 stsafe_ecdhe_public_key[pub_key_size];
-    PLAT_UI8 shared_secret[2 * shared_secret_size];
-    PLAT_UI8 signature[signature_size];
-    PLAT_UI8 p_hkdf_info[2 * pub_key_size_stsafe_format];
-    PLAT_UI8 p_tbs[tbs_length];
+    PLAT_UI8 host_ecdhe_public_key[STSE_ECC_MAX_PUB_KEY_RAW_LEN];
+    PLAT_UI8 host_ecdhe_private_key[STSE_ECC_MAX_COORD_LEN];
+    PLAT_UI8 stsafe_ecdhe_public_key[STSE_ECC_MAX_PUB_KEY_RAW_LEN];
+    PLAT_UI8 shared_secret[STSE_ECC_MAX_PUB_KEY_RAW_LEN];
+    PLAT_UI8 signature[STSE_ECC_MAX_SIGNATURE_RAW_LEN];
+    PLAT_UI8 p_hkdf_info[STSE_ECC_MAX_TBS_LEN];
+    PLAT_UI8 p_tbs[STSE_ECC_MAX_TBS_LEN];
 
     /* - Generate host ECDHE key pair */
     ret = stse_platform_ecc_generate_key_pair(
@@ -576,7 +592,11 @@ stse_return_code_t stse_host_secure_channel_keys_provisioning_wrapped(
 
     PLAT_UI8 host_keys_envelope_length = STSE_HOST_KEY_ENVELOPE_FRONT_PADDING_LENGTH + STSE_HOST_KEY_ENVELOPE_KEY_TYPE_LENGTH + (2u * host_keys_length) + STSE_HOST_KEY_ENVELOPE_PADDING_LENGTH + STSAFEA_HOST_KEY_WRAPPING_AUTHENTICATION_TAG_LENGTH;
 
-    PLAT_UI8 host_key_envelope[host_keys_envelope_length];
+    if (host_keys_envelope_length > STSE_MAX_KEY_ENVELOPE_SIZE) {
+        return STSE_API_INVALID_PARAMETER;
+    }
+
+    PLAT_UI8 host_key_envelope[STSE_MAX_KEY_ENVELOPE_SIZE];
 
     stse_session_t volatile_kek_session;
     stse_session_erase_context(&volatile_kek_session);
@@ -689,7 +709,11 @@ stse_return_code_t stse_host_secure_channel_keys_provisioning_wrapped_authentica
 
     PLAT_UI8 host_keys_envelope_length = (2 * host_keys_length) + STSE_HOST_KEY_ENVELOPE_FRONT_PADDING_LENGTH + STSE_HOST_KEY_ENVELOPE_PADDING_LENGTH + STSE_HOST_KEY_ENVELOPE_KEY_TYPE_LENGTH + STSAFEA_HOST_KEY_WRAPPING_AUTHENTICATION_TAG_LENGTH;
 
-    PLAT_UI8 host_key_envelope[host_keys_envelope_length];
+    if (host_keys_envelope_length > STSE_MAX_KEY_ENVELOPE_SIZE) {
+        return STSE_API_INVALID_PARAMETER;
+    }
+
+    PLAT_UI8 host_key_envelope[STSE_MAX_KEY_ENVELOPE_SIZE];
 
     stse_session_t volatile_kek_session;
     stse_session_erase_context(&volatile_kek_session);
@@ -801,19 +825,26 @@ stse_return_code_t stse_establish_host_secure_channel_keys(
     PLAT_UI16 shared_secret_size = stse_ecc_info_table[ecdh_key_type].shared_secret_size;
     PLAT_UI16 hkdf_info_size = 2 * pub_key_size;
 
-    PLAT_UI8 host_ecdhe_public_key[pub_key_size];
-    PLAT_UI8 host_ecdhe_private_key[priv_key_size];
-    PLAT_UI8 stsafe_ecdhe_public_key[pub_key_size];
-
-    PLAT_UI8 shared_secret[2 * shared_secret_size];
-
-    PLAT_UI8 p_hkdf_salt[STSAFEA_KEK_HKDF_SALT_SIZE] = STSAFEA_KEK_HKDF_SALT;
-    PLAT_UI8 p_hkdf_info[hkdf_info_size];
-
-    /* - Initialize the OKM length with the confirmation key length */
     PLAT_UI16 host_mac_key_length = (host_secure_channel_keys_type == STSE_AES_256_KT) ? STSE_AES_256_KEY_SIZE : STSE_AES_128_KEY_SIZE;
     PLAT_UI16 host_cipher_key_length = (host_secure_channel_keys_type == STSE_AES_256_KT) ? STSE_AES_256_KEY_SIZE : STSE_AES_128_KEY_SIZE;
-    PLAT_UI8 okm_buffer[host_mac_key_length + host_cipher_key_length];
+
+    if (pub_key_size > STSE_ECC_MAX_PUB_KEY_RAW_LEN ||
+        priv_key_size > STSE_ECC_MAX_COORD_LEN ||
+        (2U * shared_secret_size) > STSE_ECC_MAX_PUB_KEY_RAW_LEN ||
+        hkdf_info_size > STSE_ECC_MAX_TBS_LEN ||
+        (host_mac_key_length + host_cipher_key_length) > STSE_SESSION_TIER_SMALL_SIZE) {
+        return STSE_API_INVALID_PARAMETER;
+    }
+
+    PLAT_UI8 host_ecdhe_public_key[STSE_ECC_MAX_PUB_KEY_RAW_LEN];
+    PLAT_UI8 host_ecdhe_private_key[STSE_ECC_MAX_COORD_LEN];
+    PLAT_UI8 stsafe_ecdhe_public_key[STSE_ECC_MAX_PUB_KEY_RAW_LEN];
+
+    PLAT_UI8 shared_secret[STSE_ECC_MAX_PUB_KEY_RAW_LEN];
+
+    PLAT_UI8 p_hkdf_salt[STSAFEA_KEK_HKDF_SALT_SIZE] = STSAFEA_KEK_HKDF_SALT;
+    PLAT_UI8 p_hkdf_info[STSE_ECC_MAX_TBS_LEN];
+    PLAT_UI8 okm_buffer[STSE_SESSION_TIER_SMALL_SIZE];
 
     /* - Generate local host ECDHE key pair */
     ret = stse_platform_ecc_generate_key_pair(
@@ -940,14 +971,25 @@ stse_return_code_t stse_establish_host_secure_channel_keys_authenticated(
     PLAT_UI16 shared_secret_size = stse_ecc_info_table[ecdh_key_type].shared_secret_size;
     PLAT_UI16 hkdf_info_size = 2 * pub_key_size;
 
-    PLAT_UI8 host_ecdhe_public_key[pub_key_size];
-    PLAT_UI8 host_ecdhe_private_key[priv_key_size];
-    PLAT_UI8 stsafe_ecdhe_public_key[pub_key_size];
+    PLAT_UI16 host_mac_key_length = (host_secure_channel_keys_type == STSE_AES_256_KT) ? STSE_AES_256_KEY_SIZE : STSE_AES_128_KEY_SIZE;
+    PLAT_UI16 host_cipher_key_length = (host_secure_channel_keys_type == STSE_AES_256_KT) ? STSE_AES_256_KEY_SIZE : STSE_AES_128_KEY_SIZE;
 
-    PLAT_UI8 shared_secret[2 * shared_secret_size];
+    if (pub_key_size > STSE_ECC_MAX_PUB_KEY_RAW_LEN ||
+        priv_key_size > STSE_ECC_MAX_COORD_LEN ||
+        (2U * shared_secret_size) > STSE_ECC_MAX_PUB_KEY_RAW_LEN ||
+        hkdf_info_size > STSE_ECC_MAX_TBS_LEN ||
+        (host_mac_key_length + host_cipher_key_length) > STSE_SESSION_TIER_SMALL_SIZE) {
+        return STSE_API_INVALID_PARAMETER;
+    }
+
+    PLAT_UI8 host_ecdhe_public_key[STSE_ECC_MAX_PUB_KEY_RAW_LEN];
+    PLAT_UI8 host_ecdhe_private_key[STSE_ECC_MAX_COORD_LEN];
+    PLAT_UI8 stsafe_ecdhe_public_key[STSE_ECC_MAX_PUB_KEY_RAW_LEN];
+
+    PLAT_UI8 shared_secret[STSE_ECC_MAX_PUB_KEY_RAW_LEN];
 
     PLAT_UI8 p_hkdf_salt[STSAFEA_KEK_HKDF_SALT_SIZE] = STSAFEA_KEK_HKDF_SALT;
-    PLAT_UI8 p_hkdf_info[hkdf_info_size];
+    PLAT_UI8 p_hkdf_info[STSE_ECC_MAX_TBS_LEN];
 
     /* Get public key slot type & configuration */
     PLAT_UI8 tbs_presence_flag = 0;
@@ -964,13 +1006,14 @@ stse_return_code_t stse_establish_host_secure_channel_keys_authenticated(
         return STSE_API_INVALID_SIGNATURE;
     }
 
-    /* Allocate signature buffer */
-    PLAT_UI8 signature[stse_ecc_info_table[tbs_key_type].signature_size];
+    if (stse_ecc_info_table[tbs_key_type].signature_size > STSE_ECC_MAX_SIGNATURE_RAW_LEN) {
+        return STSE_API_INVALID_PARAMETER;
+    }
 
-    /* - Initialize the OKM length with the confirmation key length */
-    PLAT_UI16 host_mac_key_length = (host_secure_channel_keys_type == STSE_AES_256_KT) ? STSE_AES_256_KEY_SIZE : STSE_AES_128_KEY_SIZE;
-    PLAT_UI16 host_cipher_key_length = (host_secure_channel_keys_type == STSE_AES_256_KT) ? STSE_AES_256_KEY_SIZE : STSE_AES_128_KEY_SIZE;
-    PLAT_UI8 okm_buffer[host_mac_key_length + host_cipher_key_length];
+    /* Allocate signature buffer */
+    PLAT_UI8 signature[STSE_ECC_MAX_SIGNATURE_RAW_LEN];
+
+    PLAT_UI8 okm_buffer[STSE_SESSION_TIER_SMALL_SIZE];
 
     /* - Generate local host ECDHE key pair */
     ret = stse_platform_ecc_generate_key_pair(
@@ -1046,7 +1089,10 @@ stse_return_code_t stse_establish_host_secure_channel_keys_authenticated(
         tbs_pub_key_length += STSE_NIST_BRAINPOOL_POINT_REPRESENTATION_ID_SIZE + 2 * STSE_ECC_GENERIC_LENGTH_SIZE;
     }
     PLAT_UI16 tbs_length = stse_ecc_info_table[ecdh_key_type].curve_id_total_length + 2 * tbs_pub_key_length;
-    PLAT_UI8 p_tbs[tbs_length];
+    if (tbs_length > STSE_ECC_MAX_TBS_LEN) {
+        return STSE_API_INVALID_PARAMETER;
+    }
+    PLAT_UI8 p_tbs[STSE_ECC_MAX_TBS_LEN];
 
     /* Copy curve ID into TBS buffer */
     memcpy(p_tbs,
@@ -1188,11 +1234,11 @@ stse_return_code_t stse_get_symmetric_key_slot_info(
         return ret;
     }
 
-    if (slot_number >= slot_count) {
+    if (slot_number >= slot_count || slot_count > STSAFEA_MAX_SYMMETRIC_KEY_SLOTS) {
         return STSE_API_INVALID_PARAMETER;
     }
 
-    stsafea_symmetric_key_slot_information_t p_symmetric_key_table_info[slot_count];
+    stsafea_symmetric_key_slot_information_t p_symmetric_key_table_info[STSAFEA_MAX_SYMMETRIC_KEY_SLOTS];
 
     ret = stsafea_query_symmetric_key_table(p_stse, slot_count, p_symmetric_key_table_info);
 
@@ -1241,8 +1287,12 @@ stse_return_code_t stse_write_symmetric_key_wrapped(
 
     envelope_length += envelope_padding_length;
 
-    PLAT_UI8 envelope[envelope_length + STSE_KEK_ENVELOPE_MAC_SIZE];
-    memset(envelope, 0, envelope_length + STSE_KEK_ENVELOPE_MAC_SIZE);
+    if ((envelope_length + STSE_KEK_ENVELOPE_MAC_SIZE) > STSE_MAX_KEY_ENVELOPE_SIZE) {
+        return STSE_API_INVALID_PARAMETER;
+    }
+
+    PLAT_UI8 envelope[STSE_MAX_KEY_ENVELOPE_SIZE];
+    memset(envelope, 0, sizeof(envelope));
 
     memcpy(envelope,
            (PLAT_UI8 *)&key_info->lock_indicator,
@@ -1331,8 +1381,12 @@ stse_return_code_t stse_write_symmetric_key_wrapped_authenticated(
 
     envelope_length += envelope_padding_length;
 
-    PLAT_UI8 envelope[envelope_length + STSE_KEK_ENVELOPE_MAC_SIZE];
-    memset(envelope, 0, envelope_length + STSE_KEK_ENVELOPE_MAC_SIZE);
+    if ((envelope_length + STSE_KEK_ENVELOPE_MAC_SIZE) > STSE_MAX_KEY_ENVELOPE_SIZE) {
+        return STSE_API_INVALID_PARAMETER;
+    }
+
+    PLAT_UI8 envelope[STSE_MAX_KEY_ENVELOPE_SIZE];
+    memset(envelope, 0, sizeof(envelope));
 
     memcpy(envelope,
            (PLAT_UI8 *)&key_info->lock_indicator,
@@ -1406,10 +1460,18 @@ stse_return_code_t stse_establish_symmetric_key(
     stsafe_ecdhe_public_key_size = stse_ecc_info_table[ecc_key_type].public_key_size;
     shared_secret_size = stse_ecc_info_table[ecc_key_type].shared_secret_size;
 
-    PLAT_UI8 host_public_key[host_public_key_size];
-    PLAT_UI8 host_private_key[host_private_key_size];
-    PLAT_UI8 stsafe_public_key[stsafe_ecdhe_public_key_size];
-    PLAT_UI8 shared_secret[2 * shared_secret_size];
+    if (host_public_key_size > STSE_ECC_MAX_PUB_KEY_RAW_LEN ||
+        host_private_key_size > STSE_ECC_MAX_COORD_LEN ||
+        stsafe_ecdhe_public_key_size > STSE_ECC_MAX_PUB_KEY_RAW_LEN ||
+        (2U * shared_secret_size) > STSE_ECC_MAX_PUB_KEY_RAW_LEN ||
+        key_infos_count > STSAFEA_MAX_SYMMETRIC_KEY_SLOTS) {
+        return STSE_API_INVALID_PARAMETER;
+    }
+
+    PLAT_UI8 host_public_key[STSE_ECC_MAX_PUB_KEY_RAW_LEN];
+    PLAT_UI8 host_private_key[STSE_ECC_MAX_COORD_LEN];
+    PLAT_UI8 stsafe_public_key[STSE_ECC_MAX_PUB_KEY_RAW_LEN];
+    PLAT_UI8 shared_secret[STSE_ECC_MAX_PUB_KEY_RAW_LEN];
 
     /* - Initialize the OKM length with the confirmation key length */
     PLAT_UI16 okm_length = STSE_AES_256_KEY_SIZE;
@@ -1419,7 +1481,11 @@ stse_return_code_t stse_establish_symmetric_key(
         okm_length += key_infos_list[i].type == STSAFEA_SYMMETRIC_KEY_TYPE_AES_256 ? STSE_AES_256_KEY_SIZE : STSE_AES_128_KEY_SIZE;
     }
 
-    PLAT_UI8 okm_buffer[okm_length];
+    if (okm_length > STSE_MAX_OKM_BUFFER_SIZE) {
+        return STSE_API_INVALID_PARAMETER;
+    }
+
+    PLAT_UI8 okm_buffer[STSE_MAX_OKM_BUFFER_SIZE];
 
     /* - Generate host ECDHE key pair */
     ret = stse_platform_ecc_generate_key_pair(
@@ -1543,11 +1609,18 @@ stse_return_code_t stse_establish_symmetric_key_authenticated(
     PLAT_UI8 p_hkdf_salt[STSAFEA_KEK_HKDF_SALT_SIZE] = STSAFEA_KEK_HKDF_SALT;
     PLAT_UI8 p_hkdf_info[STSAFEA_KT_LENGTH + STSAFEA_KT_LENGTH] = {STSAFEA_KT_SYMMETRIC_KEY, STSAFEA_KT_CONFIRMATION_KEY};
 
+    if (stse_ecc_info_table[ecc_key_type].public_key_size > STSE_ECC_MAX_PUB_KEY_RAW_LEN ||
+        stse_ecc_info_table[ecc_key_type].private_key_size > STSE_ECC_MAX_COORD_LEN ||
+        (2U * stse_ecc_info_table[ecc_key_type].shared_secret_size) > STSE_ECC_MAX_PUB_KEY_RAW_LEN ||
+        key_infos_count > STSAFEA_MAX_SYMMETRIC_KEY_SLOTS) {
+        return STSE_API_INVALID_PARAMETER;
+    }
+
     /* - Prepare asymmetric keys and shared secret buffers */
-    PLAT_UI8 host_ecdhe_public_key[stse_ecc_info_table[ecc_key_type].public_key_size];
-    PLAT_UI8 host_ecdhe_private_key[stse_ecc_info_table[ecc_key_type].private_key_size];
-    PLAT_UI8 stsafe_ecdhe_public_key[stse_ecc_info_table[ecc_key_type].public_key_size];
-    PLAT_UI8 shared_secret[2 * stse_ecc_info_table[ecc_key_type].shared_secret_size];
+    PLAT_UI8 host_ecdhe_public_key[STSE_ECC_MAX_PUB_KEY_RAW_LEN];
+    PLAT_UI8 host_ecdhe_private_key[STSE_ECC_MAX_COORD_LEN];
+    PLAT_UI8 stsafe_ecdhe_public_key[STSE_ECC_MAX_PUB_KEY_RAW_LEN];
+    PLAT_UI8 shared_secret[STSE_ECC_MAX_PUB_KEY_RAW_LEN];
 
     PLAT_UI16 pub_key_size_stsafe_format = stse_ecc_info_table[ecc_key_type].public_key_size;
 #ifdef STSE_CONF_ECC_CURVE_25519
@@ -1560,10 +1633,16 @@ stse_return_code_t stse_establish_symmetric_key_authenticated(
     }
 #endif /* STSE_CONF_ECC_CURVE_25519 */
     PLAT_UI16 tbs_length = stse_ecc_info_table[ecc_key_type].curve_id_total_length + 2 * pub_key_size_stsafe_format;
-    PLAT_UI8 p_tbs[tbs_length];
+    if (tbs_length > STSE_ECC_MAX_TBS_LEN) {
+        return STSE_API_INVALID_PARAMETER;
+    }
+    PLAT_UI8 p_tbs[STSE_ECC_MAX_TBS_LEN];
 
     PLAT_UI16 signature_size = stse_ecc_info_table[private_ecc_key_type].signature_size;
-    PLAT_UI8 signature[signature_size];
+    if (signature_size > STSE_ECC_MAX_SIGNATURE_RAW_LEN) {
+        return STSE_API_INVALID_PARAMETER;
+    }
+    PLAT_UI8 signature[STSE_ECC_MAX_SIGNATURE_RAW_LEN];
 
     /* - Initialize the OKM length with the confirmation key length */
     PLAT_UI16 okm_length = STSE_AES_256_KEY_SIZE;
@@ -1573,7 +1652,11 @@ stse_return_code_t stse_establish_symmetric_key_authenticated(
         okm_length += key_infos_list[i].type == STSAFEA_SYMMETRIC_KEY_TYPE_AES_256 ? STSE_AES_256_KEY_SIZE : STSE_AES_128_KEY_SIZE;
     }
 
-    PLAT_UI8 okm_buffer[okm_length];
+    if (okm_length > STSE_MAX_OKM_BUFFER_SIZE) {
+        return STSE_API_INVALID_PARAMETER;
+    }
+
+    PLAT_UI8 okm_buffer[STSE_MAX_OKM_BUFFER_SIZE];
 
     /* - Generate host ECDHE key pair */
     ret = stse_platform_ecc_generate_key_pair(

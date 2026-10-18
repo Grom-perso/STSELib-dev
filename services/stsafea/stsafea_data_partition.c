@@ -79,16 +79,20 @@ stse_return_code_t stsafea_get_data_partitions_configuration(stse_handle_t *p_st
                                                             PLAT_UI8 total_partitions_count,
                                                             stsafea_data_partition_record_t *p_record_table,
                                                             PLAT_UI16 record_table_size) {
+    if (p_stse == NULL) {
+        return STSE_SERVICE_HANDLER_NOT_INITIALISED;
+    }
+
+    if (p_record_table == NULL || record_table_size == 0 || record_table_size > STSAFEA_MAX_DATA_PARTITION_RAW_SIZE) {
+        return STSE_SERVICE_INVALID_PARAMETER;
+    }
+
     stse_return_code_t ret;
     volatile PLAT_UI8 partition_idx;
     PLAT_UI8 cmd_header = STSAFEA_CMD_QUERY;
     PLAT_UI8 tag = STSAFEA_SUBJECT_TAG_DATA_PARTITION_CONFIGURATION;
     PLAT_UI8 rsp_header;
-    PLAT_UI8 raw_data[record_table_size];
-
-    if (p_stse == NULL) {
-        return STSE_SERVICE_HANDLER_NOT_INITIALISED;
-    }
+    PLAT_UI8 raw_data[STSAFEA_MAX_DATA_PARTITION_RAW_SIZE];
 
     /*- Create CMD frame and populate elements */
     stse_frame_allocate(cmd_frame);

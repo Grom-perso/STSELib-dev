@@ -28,6 +28,38 @@
 #include "core/stse_util.h"
 #include "stse_conf.h"
 
+#if defined(__GNUC__) || defined(__clang__)
+    #define STSE_NOINLINE __attribute__((noinline))
+#elif defined(__ICCARM__)
+    #define STSE_NOINLINE _Pragma("optimize=no_inline")
+#else
+    #define STSE_NOINLINE
+#endif
+
+#define STSAFEA_ECC_P256_COORD_LEN      32U
+#define STSAFEA_ECC_P384_COORD_LEN      48U
+#define STSAFEA_ECC_BP512_COORD_LEN     64U
+#define STSAFEA_ECC_P521_COORD_LEN      66U
+#define STSAFEA_ECC_ED25519_COORD_LEN   32U
+#define STSAFEA_ECC_INT_HDR_LEN         2U
+
+#define STSE_ECC_MAX_COORD_LEN          66U
+#define STSE_ECC_MAX_PUB_KEY_RAW_LEN    (2U * STSE_ECC_MAX_COORD_LEN)  /* 132U */
+#define STSE_ECC_MAX_SIGNATURE_RAW_LEN  (2U * STSE_ECC_MAX_COORD_LEN)  /* 132U */
+#define STSE_ECC_CURVE_ID_TOTAL_LENGTH_MAX_SIZE 11U                    /* 2-byte len + max 9-byte OID */
+#define STSE_ECC_MAX_TBS_LEN            (STSE_ECC_CURVE_ID_TOTAL_LENGTH_MAX_SIZE + 2U * (STSE_ECC_MAX_PUB_KEY_RAW_LEN + 1U + 4U)) /* 288U */
+#define STSE_MAX_DEVICE_CERTIFICATE_SIZE 1024U
+#define STSE_MAX_KEY_ENVELOPE_SIZE      128U
+#define STSAFEA_MAX_DERIVE_OKM_COUNT    16U
+#ifndef STSAFEA_MAX_SYMMETRIC_KEY_SLOTS
+#define STSAFEA_MAX_SYMMETRIC_KEY_SLOTS 16U
+#endif
+#define STSE_MAX_OKM_BUFFER_SIZE        (STSE_AES_256_KEY_SIZE + (STSAFEA_MAX_SYMMETRIC_KEY_SLOTS * STSE_AES_256_KEY_SIZE)) /* 544U */
+
+#define STSE_SESSION_TIER_SMALL_SIZE    64U
+#define STSE_SESSION_TIER_MEDIUM_SIZE   160U
+#define STSE_SESSION_TIER_LARGE_SIZE    752U
+
 #define STSE_8BIT_LEN 8U
 #define STSE_7BIT_LEN 7U
 #define STSE_6BIT_LEN 6U

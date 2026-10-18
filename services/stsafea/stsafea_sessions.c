@@ -210,7 +210,10 @@ stse_return_code_t stsafea_session_frame_encrypt(stse_session_t *p_session,
     }
 }
 
-static stse_return_code_t stsafea_session_frame_decrypt(stse_session_t *p_session, stse_frame_t *p_frame) {
+static stse_return_code_t stsafea_session_frame_decrypt_worker(stse_session_t *p_session,
+                                                                 stse_frame_t *p_frame,
+                                                                 PLAT_UI8 *decrypt_buffer,
+                                                                 PLAT_UI16 buffer_size) {
     stse_return_code_t ret;
     PLAT_UI8 initial_value[STSAFEA_HOST_AES_BLOCK_SIZE];
     stse_frame_element_t *p_element;
@@ -224,9 +227,9 @@ static stse_return_code_t stsafea_session_frame_decrypt(stse_session_t *p_sessio
 
     /* Total length of the encrypted part of the frame */
     encrypted_payload_len = p_frame->length - p_frame->first_element->length;
-
-    /* Fill decrypt buffer with encrypted payload content */
-    PLAT_UI8 decrypt_buffer[encrypted_payload_len];
+    if (encrypted_payload_len > buffer_size) {
+        return STSE_SERVICE_INVALID_PARAMETER;
+    }
 
     while (p_element != NULL) {
         if (p_element->length != 0) {
@@ -294,6 +297,46 @@ static stse_return_code_t stsafea_session_frame_decrypt(stse_session_t *p_sessio
     }
 
     return STSE_OK;
+}
+
+STSE_NOINLINE static stse_return_code_t stsafea_session_frame_decrypt_small(stse_session_t *p_session, stse_frame_t *p_frame) {
+    PLAT_UI8 decrypt_buffer[STSE_SESSION_TIER_SMALL_SIZE];
+    stse_return_code_t ret = stsafea_session_frame_decrypt_worker(p_session, p_frame, decrypt_buffer, sizeof(decrypt_buffer));
+    (void)memset(decrypt_buffer, 0x00, sizeof(decrypt_buffer));
+    return ret;
+}
+
+STSE_NOINLINE static stse_return_code_t stsafea_session_frame_decrypt_medium(stse_session_t *p_session, stse_frame_t *p_frame) {
+    PLAT_UI8 decrypt_buffer[STSE_SESSION_TIER_MEDIUM_SIZE];
+    stse_return_code_t ret = stsafea_session_frame_decrypt_worker(p_session, p_frame, decrypt_buffer, sizeof(decrypt_buffer));
+    (void)memset(decrypt_buffer, 0x00, sizeof(decrypt_buffer));
+    return ret;
+}
+
+STSE_NOINLINE static stse_return_code_t stsafea_session_frame_decrypt_large(stse_session_t *p_session, stse_frame_t *p_frame) {
+    PLAT_UI8 decrypt_buffer[STSE_SESSION_TIER_LARGE_SIZE];
+    stse_return_code_t ret = stsafea_session_frame_decrypt_worker(p_session, p_frame, decrypt_buffer, sizeof(decrypt_buffer));
+    (void)memset(decrypt_buffer, 0x00, sizeof(decrypt_buffer));
+    return ret;
+}
+
+static stse_return_code_t stsafea_session_frame_decrypt(stse_session_t *p_session, stse_frame_t *p_frame) {
+    if (p_frame == NULL || p_frame->first_element == NULL) {
+        return STSE_SERVICE_INVALID_PARAMETER;
+    }
+    if (p_frame->first_element->next == NULL) {
+        return STSE_OK;
+    }
+    PLAT_UI16 encrypted_payload_len = p_frame->length - p_frame->first_element->length;
+    if (encrypted_payload_len <= STSE_SESSION_TIER_SMALL_SIZE) {
+        return stsafea_session_frame_decrypt_small(p_session, p_frame);
+    } else if (encrypted_payload_len <= STSE_SESSION_TIER_MEDIUM_SIZE) {
+        return stsafea_session_frame_decrypt_medium(p_session, p_frame);
+    } else if (encrypted_payload_len <= STSE_SESSION_TIER_LARGE_SIZE) {
+        return stsafea_session_frame_decrypt_large(p_session, p_frame);
+    } else {
+        return STSE_SERVICE_INVALID_PARAMETER;
+    }
 }
 
 static stse_return_code_t stsafea_session_frame_c_mac_compute(stse_session_t *p_session,
@@ -521,6 +564,153 @@ static stse_return_code_t stsafea_session_frame_r_mac_verify(stse_session_t *p_s
     return ret;
 }
 
+static stse_return_code_t stsafea_session_encrypted_transfer_worker(stse_session_t *p_session,
+                                                                      stse_frame_t *p_cmd_frame,
+                                                                      stse_frame_t *p_rsp_frame,
+                                                                      PLAT_UI8 cmd_encryption_flag,
+                                                                      PLAT_UI8 rsp_encryption_flag,
+                                                                      stse_cmd_access_conditions_t cmd_ac_info,
+                                                                      PLAT_UI16 processing_time,
+                                                                      PLAT_UI8 *p_cmd_buf,
+                                                                      PLAT_UI16 cmd_buf_size,
+                                                                      PLAT_UI8 *p_rsp_buf,
+                                                                      PLAT_UI16 rsp_buf_size,
+                                                                      PLAT_UI16 encrypted_cmd_payload_size,
+                                                                      PLAT_UI16 encrypted_rsp_payload_size) {
+    stse_return_code_t ret;
+
+    stse_frame_element_allocate(e_encrypted_cmd_payload, encrypted_cmd_payload_size, p_cmd_buf);
+    stse_frame_strap_allocate(S1);
+
+    if (cmd_encryption_flag == 1) {
+        if (encrypted_cmd_payload_size > cmd_buf_size) {
+            return STSE_SERVICE_INVALID_PARAMETER;
+        }
+        ret = stsafea_session_frame_encrypt(p_session, p_cmd_frame, &e_encrypted_cmd_payload);
+        if (ret != STSE_OK) {
+            return ret;
+        }
+        stse_frame_insert_strap(&S1, p_cmd_frame->first_element, &e_encrypted_cmd_payload);
+        stse_frame_update(p_cmd_frame);
+    }
+
+    stse_frame_element_allocate(e_encrypted_rsp_payload, encrypted_rsp_payload_size, p_rsp_buf);
+    stse_frame_strap_allocate(S2);
+
+    if (rsp_encryption_flag == 1 && p_rsp_frame->first_element->next != NULL) {
+        if (encrypted_rsp_payload_size > rsp_buf_size) {
+            return STSE_SERVICE_INVALID_PARAMETER;
+        }
+        stse_frame_insert_strap(&S2, p_rsp_frame->first_element, &e_encrypted_rsp_payload);
+        stse_frame_update(p_rsp_frame);
+    }
+
+    ret = stsafea_session_authenticated_transfer(p_session,
+                                                 p_cmd_frame,
+                                                 p_rsp_frame,
+                                                 cmd_ac_info,
+                                                 processing_time);
+
+    if ((ret == STSE_OK) && (rsp_encryption_flag == 1)) {
+        ret = stsafea_session_frame_decrypt(p_session, p_rsp_frame);
+
+#ifdef STSE_FRAME_DEBUG_LOG
+        printf("\n\r STSAFE Plaintext Frame < ");
+        stse_frame_debug_print(p_rsp_frame);
+        printf("\n\r");
+#endif /* STSE_FRAME_DEBUG_LOG */
+    }
+
+    return ret;
+}
+
+STSE_NOINLINE static stse_return_code_t stsafea_session_encrypted_transfer_small(stse_session_t *p_session,
+                                                                                stse_frame_t *p_cmd_frame,
+                                                                                stse_frame_t *p_rsp_frame,
+                                                                                PLAT_UI8 cmd_encryption_flag,
+                                                                                PLAT_UI8 rsp_encryption_flag,
+                                                                                stse_cmd_access_conditions_t cmd_ac_info,
+                                                                                PLAT_UI16 processing_time,
+                                                                                PLAT_UI16 encrypted_cmd_payload_size,
+                                                                                PLAT_UI16 encrypted_rsp_payload_size) {
+    PLAT_UI8 cmd_buf[STSE_SESSION_TIER_SMALL_SIZE];
+    PLAT_UI8 rsp_buf[STSE_SESSION_TIER_SMALL_SIZE];
+    stse_return_code_t ret = stsafea_session_encrypted_transfer_worker(p_session,
+                                                                      p_cmd_frame,
+                                                                      p_rsp_frame,
+                                                                      cmd_encryption_flag,
+                                                                      rsp_encryption_flag,
+                                                                      cmd_ac_info,
+                                                                      processing_time,
+                                                                      cmd_buf,
+                                                                      sizeof(cmd_buf),
+                                                                      rsp_buf,
+                                                                      sizeof(rsp_buf),
+                                                                      encrypted_cmd_payload_size,
+                                                                      encrypted_rsp_payload_size);
+    (void)memset(cmd_buf, 0x00, sizeof(cmd_buf));
+    (void)memset(rsp_buf, 0x00, sizeof(rsp_buf));
+    return ret;
+}
+
+STSE_NOINLINE static stse_return_code_t stsafea_session_encrypted_transfer_medium(stse_session_t *p_session,
+                                                                                 stse_frame_t *p_cmd_frame,
+                                                                                 stse_frame_t *p_rsp_frame,
+                                                                                 PLAT_UI8 cmd_encryption_flag,
+                                                                                 PLAT_UI8 rsp_encryption_flag,
+                                                                                 stse_cmd_access_conditions_t cmd_ac_info,
+                                                                                 PLAT_UI16 processing_time,
+                                                                                 PLAT_UI16 encrypted_cmd_payload_size,
+                                                                                 PLAT_UI16 encrypted_rsp_payload_size) {
+    PLAT_UI8 cmd_buf[STSE_SESSION_TIER_MEDIUM_SIZE];
+    PLAT_UI8 rsp_buf[STSE_SESSION_TIER_MEDIUM_SIZE];
+    stse_return_code_t ret = stsafea_session_encrypted_transfer_worker(p_session,
+                                                                      p_cmd_frame,
+                                                                      p_rsp_frame,
+                                                                      cmd_encryption_flag,
+                                                                      rsp_encryption_flag,
+                                                                      cmd_ac_info,
+                                                                      processing_time,
+                                                                      cmd_buf,
+                                                                      sizeof(cmd_buf),
+                                                                      rsp_buf,
+                                                                      sizeof(rsp_buf),
+                                                                      encrypted_cmd_payload_size,
+                                                                      encrypted_rsp_payload_size);
+    (void)memset(cmd_buf, 0x00, sizeof(cmd_buf));
+    (void)memset(rsp_buf, 0x00, sizeof(rsp_buf));
+    return ret;
+}
+
+STSE_NOINLINE static stse_return_code_t stsafea_session_encrypted_transfer_large(stse_session_t *p_session,
+                                                                                stse_frame_t *p_cmd_frame,
+                                                                                stse_frame_t *p_rsp_frame,
+                                                                                PLAT_UI8 cmd_encryption_flag,
+                                                                                PLAT_UI8 rsp_encryption_flag,
+                                                                                stse_cmd_access_conditions_t cmd_ac_info,
+                                                                                PLAT_UI16 processing_time,
+                                                                                PLAT_UI16 encrypted_cmd_payload_size,
+                                                                                PLAT_UI16 encrypted_rsp_payload_size) {
+    PLAT_UI8 cmd_buf[STSE_SESSION_TIER_LARGE_SIZE];
+    PLAT_UI8 rsp_buf[STSE_SESSION_TIER_LARGE_SIZE];
+    stse_return_code_t ret = stsafea_session_encrypted_transfer_worker(p_session,
+                                                                      p_cmd_frame,
+                                                                      p_rsp_frame,
+                                                                      cmd_encryption_flag,
+                                                                      rsp_encryption_flag,
+                                                                      cmd_ac_info,
+                                                                      processing_time,
+                                                                      cmd_buf,
+                                                                      sizeof(cmd_buf),
+                                                                      rsp_buf,
+                                                                      sizeof(rsp_buf),
+                                                                      encrypted_cmd_payload_size,
+                                                                      encrypted_rsp_payload_size);
+    (void)memset(cmd_buf, 0x00, sizeof(cmd_buf));
+    (void)memset(rsp_buf, 0x00, sizeof(rsp_buf));
+    return ret;
+}
+
 stse_return_code_t stsafea_session_encrypted_transfer(stse_session_t *p_session,
                                                      stse_frame_t *p_cmd_frame,
                                                      stse_frame_t *p_rsp_frame,
@@ -528,7 +718,6 @@ stse_return_code_t stsafea_session_encrypted_transfer(stse_session_t *p_session,
                                                      PLAT_UI8 rsp_encryption_flag,
                                                      stse_cmd_access_conditions_t cmd_ac_info,
                                                      PLAT_UI16 processing_time) {
-    stse_return_code_t ret;
     PLAT_UI16 encrypted_cmd_payload_size = 0;
     PLAT_UI16 encrypted_rsp_payload_size = 0;
     PLAT_UI8 padding = 16;
@@ -553,24 +742,11 @@ stse_return_code_t stsafea_session_encrypted_transfer(stse_session_t *p_session,
         encrypted_cmd_payload_size = plaintext_payload_size + padding;
     }
 
-    PLAT_UI8 encrypted_cmd_payload[encrypted_cmd_payload_size];
-    stse_frame_element_allocate(e_encrypted_cmd_payload, encrypted_cmd_payload_size, encrypted_cmd_payload);
-    stse_frame_strap_allocate(S1);
-
-    if (cmd_encryption_flag == 1) {
-        ret = stsafea_session_frame_encrypt(p_session, p_cmd_frame, &e_encrypted_cmd_payload);
-        if (ret != STSE_OK) {
-            return ret;
-        }
-        stse_frame_insert_strap(&S1, p_cmd_frame->first_element, &e_encrypted_cmd_payload);
-        stse_frame_update(p_cmd_frame);
-    }
-
     if (rsp_encryption_flag == 1) {
         padding = 16;
         PLAT_UI16 plaintext_payload_size = p_rsp_frame->length - p_rsp_frame->first_element->length;
         if (plaintext_payload_size != 0) {
-	    if ((plaintext_payload_size % 16) != 0) {
+            if ((plaintext_payload_size % 16) != 0) {
                 padding = 16 - (plaintext_payload_size % 16);
             }
         } else {
@@ -579,32 +755,42 @@ stse_return_code_t stsafea_session_encrypted_transfer(stse_session_t *p_session,
         encrypted_rsp_payload_size = plaintext_payload_size + padding;
     }
 
-    PLAT_UI8 encrypted_rsp_payload[encrypted_rsp_payload_size];
-    stse_frame_element_allocate(e_encrypted_rsp_payload, encrypted_rsp_payload_size, encrypted_rsp_payload);
-    stse_frame_strap_allocate(S2);
+    PLAT_UI16 max_payload_size = (encrypted_cmd_payload_size > encrypted_rsp_payload_size) ?
+                                  encrypted_cmd_payload_size : encrypted_rsp_payload_size;
 
-    if (rsp_encryption_flag == 1 && p_rsp_frame->first_element->next != NULL) {
-        stse_frame_insert_strap(&S2, p_rsp_frame->first_element, &e_encrypted_rsp_payload);
-        stse_frame_update(p_rsp_frame);
+    if (max_payload_size <= STSE_SESSION_TIER_SMALL_SIZE) {
+        return stsafea_session_encrypted_transfer_small(p_session,
+                                                       p_cmd_frame,
+                                                       p_rsp_frame,
+                                                       cmd_encryption_flag,
+                                                       rsp_encryption_flag,
+                                                       cmd_ac_info,
+                                                       processing_time,
+                                                       encrypted_cmd_payload_size,
+                                                       encrypted_rsp_payload_size);
+    } else if (max_payload_size <= STSE_SESSION_TIER_MEDIUM_SIZE) {
+        return stsafea_session_encrypted_transfer_medium(p_session,
+                                                        p_cmd_frame,
+                                                        p_rsp_frame,
+                                                        cmd_encryption_flag,
+                                                        rsp_encryption_flag,
+                                                        cmd_ac_info,
+                                                        processing_time,
+                                                        encrypted_cmd_payload_size,
+                                                        encrypted_rsp_payload_size);
+    } else if (max_payload_size <= STSE_SESSION_TIER_LARGE_SIZE) {
+        return stsafea_session_encrypted_transfer_large(p_session,
+                                                       p_cmd_frame,
+                                                       p_rsp_frame,
+                                                       cmd_encryption_flag,
+                                                       rsp_encryption_flag,
+                                                       cmd_ac_info,
+                                                       processing_time,
+                                                       encrypted_cmd_payload_size,
+                                                       encrypted_rsp_payload_size);
+    } else {
+        return STSE_SERVICE_INVALID_PARAMETER;
     }
-
-    ret = stsafea_session_authenticated_transfer(p_session,
-                                                 p_cmd_frame,
-                                                 p_rsp_frame,
-                                                 cmd_ac_info,
-                                                 processing_time);
-
-    if ((ret == STSE_OK) && (rsp_encryption_flag == 1)) {
-        ret = stsafea_session_frame_decrypt(p_session, p_rsp_frame);
-
-#ifdef STSE_FRAME_DEBUG_LOG
-        printf("\n\r STSAFE Plaintext Frame < ");
-        stse_frame_debug_print(p_rsp_frame);
-        printf("\n\r");
-#endif /* STSE_FRAME_DEBUG_LOG */
-    }
-
-    return ret;
 }
 
 stse_return_code_t stsafea_session_authenticated_transfer(stse_session_t *p_session,

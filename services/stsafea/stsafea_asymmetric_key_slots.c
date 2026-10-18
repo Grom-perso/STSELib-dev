@@ -66,7 +66,7 @@ stse_return_code_t stsafea_query_private_key_table(
         return (STSE_SERVICE_HANDLER_NOT_INITIALISED);
     }
 
-    if (private_key_table_info == NULL) {
+    if (private_key_table_info == NULL || private_key_slot_count == 0 || private_key_slot_count > STSAFEA_MAX_AS_KEY_SLOTS) {
         return (STSE_SERVICE_INVALID_PARAMETER);
     }
 
@@ -78,7 +78,7 @@ stse_return_code_t stsafea_query_private_key_table(
     PLAT_UI8 subject_tag = STSAFEA_SUBJECT_TAG_PRIVATE_KEY_TABLE;
     PLAT_UI8 rsp_header;
     PLAT_UI16 raw_table_length = private_key_slot_count * sizeof(stsafea_private_key_slot_information_t);
-    PLAT_UI8 p_table_raw[raw_table_length];
+    PLAT_UI8 p_table_raw[STSAFEA_MAX_AS_KEY_SLOTS * sizeof(stsafea_private_key_slot_information_t)];
 
     stse_frame_allocate(cmd_frame);
     stse_frame_element_allocate_push(&cmd_frame, e_cmd_header, STSAFEA_HEADER_SIZE, &cmd_header);
@@ -230,7 +230,7 @@ stse_return_code_t stsafea_generate_ecdhe_key_pair(
     PLAT_UI8 cmd_header[STSAFEA_EXT_HEADER_SIZE] = {STSAFEA_EXTENDED_COMMAND_PREFIX, STSAFEA_EXTENDED_CMD_GENERATE_ECDHE};
 
     PLAT_UI8 rsp_header;
-    PLAT_UI8 p_curve_id_rsp[stse_ecc_info_table[key_type].curve_id_total_length];
+    PLAT_UI8 p_curve_id_rsp[STSE_ECC_CURVE_ID_TOTAL_LENGTH_MAX_SIZE];
     PLAT_UI8 point_representation_id = STSE_NIST_BRAINPOOL_POINT_REPRESENTATION_ID;
     stse_frame_element_allocate(e_point_representation_id, 1, &point_representation_id);
 

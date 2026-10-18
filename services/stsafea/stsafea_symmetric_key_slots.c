@@ -123,6 +123,8 @@ stse_return_code_t stsafea_query_symmetric_key_slots_count(stse_handle_t *p_stse
                                       stsafea_cmd_timings[p_stse->device_type][cmd_header]);
 }
 
+#define STSAFEA_MAX_SYMMETRIC_KEY_SLOTS 16U
+
 stse_return_code_t stsafea_query_symmetric_key_table(
     stse_handle_t *p_stse,
     PLAT_UI8 symmetric_key_slot_count,
@@ -135,7 +137,7 @@ stse_return_code_t stsafea_query_symmetric_key_table(
         return (STSE_SERVICE_HANDLER_NOT_INITIALISED);
     }
 
-    if (symmetric_key_table_info == NULL) {
+    if (symmetric_key_table_info == NULL || symmetric_key_slot_count > STSAFEA_MAX_SYMMETRIC_KEY_SLOTS) {
         return (STSE_SERVICE_INVALID_PARAMETER);
     }
 
@@ -145,7 +147,7 @@ stse_return_code_t stsafea_query_symmetric_key_table(
     PLAT_UI8 subject_tag = STSAFEA_SUBJECT_TAG_SYMMETRIC_KEY_TABLE;
     PLAT_UI8 rsp_header;
     PLAT_UI16 rsp_raw_length = symmetric_key_slot_count * sizeof(stsafea_symmetric_key_slot_information_t);
-    PLAT_UI8 p_rsp_raw[rsp_raw_length];
+    PLAT_UI8 p_rsp_raw[STSAFEA_MAX_SYMMETRIC_KEY_SLOTS * sizeof(stsafea_symmetric_key_slot_information_t)];
 
     stse_frame_allocate(cmd_frame);
     stse_frame_element_allocate_push(&cmd_frame, e_cmd_header, STSAFEA_HEADER_SIZE, &cmd_header);
@@ -403,12 +405,12 @@ stse_return_code_t stsafea_confirm_symmetric_key(
         return (STSE_SERVICE_HANDLER_NOT_INITIALISED);
     }
 
-    if ((p_key_information_list == NULL) || (key_count == 0)) {
+    if ((p_key_information_list == NULL) || (key_count == 0) || (key_count > STSAFEA_MAX_SYMMETRIC_KEY_SLOTS)) {
         return (STSE_SERVICE_INVALID_PARAMETER);
     }
 
     PLAT_UI8 p_confirmation_mac[STSE_KEY_CONFIRMATION_MAC_SIZE];
-    stse_frame_element_t e_key_information_list[key_count];
+    stse_frame_element_t e_key_information_list[STSAFEA_MAX_SYMMETRIC_KEY_SLOTS];
     PLAT_UI8 rsp_header;
 
     stse_frame_allocate(cmd_frame);

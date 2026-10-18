@@ -41,6 +41,7 @@
 
 #define STSAFEA_PRIVATE_KEY_TABLE_INFO_COMMON_VALUES_LENGTH 4U
 #define STSAFEA_EPHEMERAL_KEY_USAGE_LIMIT 1U
+#define STSAFEA_MAX_AS_KEY_SLOTS 8U
 
 /*!
  * \struct stsafea_private_key_operation_mode_t

@@ -34,6 +34,9 @@
  *  @{
  */
 
+#define STSAFEA_MAX_DATA_PARTITIONS 32U
+#define STSAFEA_MAX_DATA_PARTITION_RAW_SIZE (1U + (STSAFEA_MAX_DATA_PARTITIONS * 9U)) /* 1 count byte + 9 bytes per counter zone */
+
 /* Zone Info Record (ZIR) bitfields definition  */
 #define STSAFEA_ZIR_AC_READ_CR_Pos 7
 #define STSAFEA_ZIR_AC_READ_Pos 4

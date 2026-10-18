@@ -197,8 +197,8 @@ stse_return_code_t stsafel_i2c_frame_receive(stse_handle_t *p_stse, stse_frame_t
         p_frame->length = received_length;
     }
 
-    /* Append filler frame element even if its length equal 0 */
-    PLAT_UI8 filler[filler_size];
+    /* Append filler frame element using shared static buffer to avoid stack allocation */
+    static PLAT_UI8 filler[STSAFEL_MAX_FRAME_LENGTH_L010];
     stse_frame_element_allocate(e_filler,
                                 filler_size,
                                 filler);

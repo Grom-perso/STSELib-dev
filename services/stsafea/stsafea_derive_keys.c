@@ -73,17 +73,17 @@ stse_return_code_t stsafea_derive_keys(
     if (p_input_key == NULL || p_output == NULL) {
         return STSE_SERVICE_INVALID_PARAMETER;
     }
-    if (expand_flag && (p_okm_map == NULL || p_output->derived_keys == NULL)) {
+    if (expand_flag && (p_okm_map == NULL || p_output->derived_keys == NULL || okm_count == 0 || okm_count > STSAFEA_MAX_DERIVE_OKM_COUNT)) {
         return STSE_SERVICE_INVALID_PARAMETER;
     }
 
     /* 2. Loop Arrays & Buffer Allocation */
-    stse_frame_element_t e_okm_desc_length[okm_count], e_okm_destination[okm_count];
-    stse_frame_element_t e_okm_data1[okm_count], e_okm_data2[okm_count];
-    stse_frame_element_t e_rsp_okm_data[okm_count];
+    stse_frame_element_t e_okm_desc_length[STSAFEA_MAX_DERIVE_OKM_COUNT], e_okm_destination[STSAFEA_MAX_DERIVE_OKM_COUNT];
+    stse_frame_element_t e_okm_data1[STSAFEA_MAX_DERIVE_OKM_COUNT], e_okm_data2[STSAFEA_MAX_DERIVE_OKM_COUNT];
+    stse_frame_element_t e_rsp_okm_data[STSAFEA_MAX_DERIVE_OKM_COUNT];
 
-    PLAT_UI8 okm_desc_len_buf[okm_count][2];
-    PLAT_UI8 okm_key_len_buf[okm_count][2];
+    PLAT_UI8 okm_desc_len_buf[STSAFEA_MAX_DERIVE_OKM_COUNT][2];
+    PLAT_UI8 okm_key_len_buf[STSAFEA_MAX_DERIVE_OKM_COUNT][2];
 
     /* Initialize Frames */
     stse_frame_allocate(cmd_frame);

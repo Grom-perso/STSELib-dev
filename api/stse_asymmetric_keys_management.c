@@ -63,8 +63,15 @@ stse_return_code_t stse_get_ecc_key_slot_info(
     PLAT_UI8 slot_info_index;
 
     ret = stsafea_query_private_key_slots_count(p_stse, &private_key_slot_count);
+    if (ret != STSE_OK) {
+        return (ret);
+    }
 
-    stsafea_private_key_slot_information_t private_key_table_info[private_key_slot_count];
+    if (private_key_slot_count == 0 || private_key_slot_count > STSAFEA_MAX_AS_KEY_SLOTS) {
+        return (STSE_API_INVALID_PARAMETER);
+    }
+
+    stsafea_private_key_slot_information_t private_key_table_info[STSAFEA_MAX_AS_KEY_SLOTS];
 
     ret = stsafea_query_private_key_table(p_stse, private_key_slot_count, p_global_usage_limit, private_key_table_info);
 
@@ -103,11 +110,15 @@ stse_return_code_t stse_sign_for_generic_public_key_slot(
     defined(STSE_CONF_USE_SYMMETRIC_KEY_PROVISIONING_WRAPPED_AUTHENTICATED)
 
     stse_return_code_t ret;
-    PLAT_UI16 hash_length = stsafea_hash_info_table[hash_algo].length;
-    PLAT_UI8 hash_data[hash_length];
+    PLAT_UI8 hash_data[STSAFEA_SHA_512_HASH_SIZE];
 
     if (p_private_key == NULL || p_payload == NULL || p_signature == NULL ||
         private_key_type >= STSE_ECC_KT_INVALID || hash_algo >= STSE_SHA_INVALID) {
+        return STSE_API_INVALID_PARAMETER;
+    }
+
+    PLAT_UI16 hash_length = stsafea_hash_info_table[hash_algo].length;
+    if (hash_length > sizeof(hash_data)) {
         return STSE_API_INVALID_PARAMETER;
     }
 
